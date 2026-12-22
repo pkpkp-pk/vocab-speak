@@ -22,6 +22,7 @@ const steps = [
 ];
 
 const STEP_SCROLL_STOPS = [0.1, 0.48, 0.86];
+const NAVIGATION_KEYS = new Set(["Home", "End", "PageUp", "PageDown", "ArrowUp", "ArrowDown", " "]);
 
 export function stepForScrollProgress(progress) {
   if (progress < 0.28) return 0;
@@ -33,7 +34,15 @@ export default function PracticeStory() {
   const [step, setStep] = useState(0);
   const sectionRef = useRef(null);
   const lockTargetRef = useRef(null);
+  const lockTimeoutRef = useRef(null);
+  const updateFromScrollRef = useRef(() => {});
   const current = steps[step];
+
+  const cancelLock = () => {
+    lockTargetRef.current = null;
+    clearTimeout(lockTimeoutRef.current);
+    lockTimeoutRef.current = null;
+  };
 
   useEffect(() => {
     const el = sectionRef.current;
@@ -41,6 +50,9 @@ export default function PracticeStory() {
 
     let cachedScrollable = Math.max(0, el.offsetHeight - window.innerHeight);
     let lastProgress = "";
+    let updateRaf = 0;
+    const raf = typeof window.requestAnimationFrame === "function" ? window.requestAnimationFrame.bind(window) : null;
+    const cancelRaf = typeof window.cancelAnimationFrame === "function" ? window.cancelAnimationFrame.bind(window) : null;
 
     const measure = () => {
       cachedScrollable = Math.max(0, el.offsetHeight - window.innerHeight);
@@ -64,39 +76,57 @@ export default function PracticeStory() {
           setStep((prev) => (prev === targetStep ? prev : targetStep));
           return;
         }
-        lockTargetRef.current = null;
+        cancelLock();
       }
 
       const nextStep = stepForScrollProgress(progress);
       setStep((prev) => (prev === nextStep ? prev : nextStep));
     };
+    updateFromScrollRef.current = updateFromScroll;
 
+    const scheduleUpdate = () => {
+      if (!raf) {
+        updateFromScroll();
+        return;
+      }
+      if (updateRaf) return;
+      updateRaf = raf(() => {
+        updateRaf = 0;
+        updateFromScroll();
+      });
+    };
     const onResize = () => {
       measure();
-      updateFromScroll();
+      scheduleUpdate();
     };
-    const cancelLock = () => {
-      lockTargetRef.current = null;
+    const onKeyDown = (event) => {
+      if (NAVIGATION_KEYS.has(event.key)) cancelLock();
     };
 
     const ro = typeof window.ResizeObserver === "function" ? new ResizeObserver(onResize) : null;
     ro?.observe(el);
 
     updateFromScroll();
-    window.addEventListener("scroll", updateFromScroll, { passive: true });
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
     window.addEventListener("wheel", cancelLock, { passive: true });
     window.addEventListener("touchstart", cancelLock, { passive: true });
+    window.addEventListener("keydown", onKeyDown);
     return () => {
       ro?.disconnect();
-      window.removeEventListener("scroll", updateFromScroll);
+      if (updateRaf) cancelRaf?.(updateRaf);
+      cancelLock();
+      updateFromScrollRef.current = () => {};
+      window.removeEventListener("scroll", scheduleUpdate);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("wheel", cancelLock);
       window.removeEventListener("touchstart", cancelLock);
+      window.removeEventListener("keydown", onKeyDown);
     };
   }, []);
 
   const chooseStep = (index) => {
+    cancelLock();
     setStep(index);
     const el = sectionRef.current;
     if (!el || typeof window === "undefined") return;
@@ -105,6 +135,10 @@ export default function PracticeStory() {
     if (!reduced && scrollable > 120) {
       const targetTop = window.scrollY + el.getBoundingClientRect().top + scrollable * STEP_SCROLL_STOPS[index];
       lockTargetRef.current = { step: index, targetTop, expiresAt: Date.now() + 1200 };
+      lockTimeoutRef.current = setTimeout(() => {
+        cancelLock();
+        updateFromScrollRef.current();
+      }, 1200);
       window.scrollTo?.({ top: targetTop, behavior: "smooth" });
     }
   };

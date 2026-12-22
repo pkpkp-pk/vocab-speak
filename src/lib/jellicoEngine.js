@@ -869,6 +869,7 @@ export class JellicoSceneController {
     this.active = false;
     this.levelRef = opts.levelRef;
     this.onSplitFrame = opts.onSplitFrame;
+    this.onVisibilityChange = opts.onVisibilityChange;
     this.splitMode = false;
     this.splitLabels = [];
     this.visible = true;
@@ -921,8 +922,7 @@ export class JellicoSceneController {
 
     this.listen();
     this.resize();
-    this.lastFrame = performance.now();
-    this.raf = requestAnimationFrame(this.frame);
+    this.wake();
   }
 
   get core() {
@@ -995,6 +995,12 @@ export class JellicoSceneController {
     return slot;
   }
 
+  wake() {
+    if (this.destroyed || !this.visible || this.paused || this.raf) return;
+    this.lastFrame = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
   resize = () => {
     const rect = this.canvas.getBoundingClientRect();
     this.w = Math.max(1, rect.width);
@@ -1024,6 +1030,7 @@ export class JellicoSceneController {
       }
     }
     this.layoutHomes();
+    this.wake();
   };
 
   layoutHomes() {
@@ -1232,13 +1239,18 @@ export class JellicoSceneController {
 
       // Clear any detached/absorbing pieces when entering labeled split so we stay within the 9-body WebGL UBO budget.
       if (nextLabels.length) {
+        const removed = this.bodies.filter((b) => b !== this.core && (b.off || b.isBoot));
+        for (const body of removed) {
+          for (const br of this.bridges.filter((x) => x.a === body || x.b === body)) this.snapBridge(br);
+        }
         this.bodies = this.bodies.filter((b) => b === this.core || (!b.off && !b.isBoot));
+        this.shareDetached();
       }
 
       const existingMates = this.bodies.filter((b) => b !== this.core && !b.off && !b.isBoot);
       const excess = existingMates.slice(specs.length);
       if (excess.length) {
-        await Promise.all(excess.map((m) => this.absorbBody(m)));
+        await Promise.all(excess.map((m) => this.absorbBody(m, seq)));
       }
       if (seq !== this.splitSeq || !this.splitMode || this.destroyed) return;
 
@@ -1276,13 +1288,14 @@ export class JellicoSceneController {
       const mates = this.bodies.filter((b) => b !== this.core && !b.off && !b.isBoot);
       this.layoutHomes();
       this.emitSplitFrame();
-      await Promise.all(mates.map((m) => this.absorbBody(m)));
+      await Promise.all(mates.map((m) => this.absorbBody(m, seq)));
       if (seq !== this.splitSeq || this.destroyed) return;
       this.core.squash(-2.0);
     }
   }
 
-  async absorbBody(body) {
+  async absorbBody(body, splitSeq = null) {
+    if (splitSeq != null && splitSeq !== this.splitSeq) return;
     const core = this.core;
     if (!this.bodies.includes(body)) return;
     body.held = null;
@@ -1298,12 +1311,14 @@ export class JellicoSceneController {
         spiral[1] *= 1 - 0.45 * Math.sin(Math.PI * p);
         return add3(core.pos, spiral);
       });
+      if (splitSeq != null && splitSeq !== this.splitSeq) return;
       if (!this.bodies.includes(body)) return;
       const dir = norm3(sub3(body.at, core.at));
       core.knock(dir.map((v) => v * 0.8), [clamp(body.vel[0] * 0.3, -2, 2), clamp(body.vel[1] * 0.3, -2, 2), -0.5], 0.7);
       this.ripple(add3(core.at, dir, core.scale), 0.03 * core.scale);
       jellySound.gulp(body.scale);
     }
+    if (splitSeq != null && splitSeq !== this.splitSeq) return;
     const idx = this.bodies.indexOf(body);
     if (idx > 0) this.bodies.splice(idx, 1);
     for (const br of this.bridges.filter((x) => x.a === body || x.b === body)) this.snapBridge(br);
@@ -1384,9 +1399,12 @@ export class JellicoSceneController {
       typeof window.IntersectionObserver === "function"
         ? new IntersectionObserver(([entry]) => {
             this.visible = entry.isIntersecting;
-            if (this.visible && !this.raf && !this.destroyed) {
-              this.lastFrame = performance.now();
-              this.raf = requestAnimationFrame(this.frame);
+            this.onVisibilityChange?.(this.visible);
+            if (this.visible) {
+              this.wake();
+            } else if (this.raf) {
+              cancelAnimationFrame(this.raf);
+              this.raf = 0;
             }
           })
         : null;
@@ -1405,6 +1423,8 @@ export class JellicoSceneController {
   }
 
   onMove = (e) => {
+    if (!this.visible && !this.grab) return;
+    this.wake();
     const [x, y] = this.at(e);
     const dx = x - this.ptr.x * this.w;
     const dy = y - this.ptr.y * this.h;
@@ -1435,6 +1455,7 @@ export class JellicoSceneController {
 
   onDown = (e) => {
     if (e.button !== 0 || this.grab) return;
+    this.wake();
     const [x, y] = this.at(e);
     this.ptr.x = x / this.w;
     this.ptr.y = y / this.h;
@@ -1470,6 +1491,7 @@ export class JellicoSceneController {
   };
 
   onUp = (e) => {
+    this.wake();
     if (e.pointerType !== "mouse") {
       this.ptr.x = 0.5;
       this.ptr.y = 0.45;
@@ -1636,7 +1658,7 @@ export class JellicoSceneController {
 
   frame = (now) => {
     this.raf = 0;
-    if (this.destroyed || !this.visible) return;
+    if (this.destroyed || !this.visible || this.paused) return;
     const dt = Math.min((now - this.lastFrame) / 1000, 0.05);
     this.lastFrame = now;
     const calm = this.calm;
@@ -1720,7 +1742,7 @@ export class JellicoSceneController {
     else if (this.ctx2d) this.draw2D();
     this.emitSplitFrame();
 
-    this.raf = requestAnimationFrame(this.frame);
+    if (!this.destroyed && this.visible && !this.paused) this.raf = requestAnimationFrame(this.frame);
   };
 
   stepDrops(dt, calm) {
@@ -1783,7 +1805,9 @@ export class JellicoSceneController {
       block[ptr++] = d;
     };
 
-    for (const b of this.bodies.slice(0, 9)) {
+    const bodyCount = Math.min(this.bodies.length, 9);
+    for (let bodyIndex = 0; bodyIndex < bodyCount; bodyIndex += 1) {
+      const b = this.bodies[bodyIndex];
       const { mi, rot, q, at } = b;
       const sc = b.scale;
       for (let i = 0; i < 3; i++) {
@@ -1828,7 +1852,7 @@ export class JellicoSceneController {
       const projZ = (-WALL_Z - eye[2]) / (at[2] - eye[2]);
       push4(eye[0] + (at[0] - eye[0]) * projZ + 0.22 * sc, eye[1] + (at[1] - eye[1]) * projZ - 0.42 * sc, Math.max(sc * projZ * 1.3, 0.01), 0.5 * Math.min(1, sc * 1.6));
 
-      const bubOff = (162 + this.bodies.indexOf(b) * 8) * 4;
+      const bubOff = (162 + bodyIndex * 8) * 4;
       for (let i = 0; i < 8; i++) {
         const bp = warp(b.fromCast([b.bub[i * 4], b.bub[i * 4 + 1], b.bub[i * 4 + 2]]));
         block.set([bp[0], bp[1], bp[2], b.bubbleSize(i)], bubOff + i * 4);
@@ -1851,33 +1875,53 @@ export class JellicoSceneController {
     const brData = this._brData;
     brData.fill(0);
     let brCount = 0;
-    for (const br of this.bridges.slice(0, 10)) {
+    const bridgeCount = Math.min(this.bridges.length, 10);
+    for (let bridgeIndex = 0; bridgeIndex < bridgeCount; bridgeIndex += 1) {
+      const br = this.bridges[bridgeIndex];
       const ia = this.bodies.indexOf(br.a);
       const ib = this.bodies.indexOf(br.b ?? br.a);
       if (ia < 0 || ib < 0 || ia >= 9 || ib >= 9) continue;
-      brData.set([
-        ...(br.b ? br.a.at : br.inner), br.ra,
-        ...(br.b ? br.b.at : br.tip), br.rb,
-        br.k, ia, ib, clamp((0.36 * br.a.scale) / Math.max(br.ra, 0.04), 1, 5),
-      ], brCount++ * 12);
+      const offset = brCount * 12;
+      brData.set(br.b ? br.a.at : br.inner, offset);
+      brData.set(br.b ? br.b.at : br.tip, offset + 4);
+      brData[offset + 3] = br.ra;
+      brData[offset + 7] = br.rb;
+      brData[offset + 8] = br.k;
+      brData[offset + 9] = ia;
+      brData[offset + 10] = ib;
+      brData[offset + 11] = clamp((0.36 * br.a.scale) / Math.max(br.ra, 0.04), 1, 5);
+      brCount += 1;
     }
     for (const [i, d] of this.drops.entries()) {
       const r = d.size * sc * DROP_RADII[i];
       if (r > 0.004 && brCount < 14) {
-        brData.set([...d.pos, r, ...d.pos, r, 0.07 * sc, 0, 0, clamp((0.42 * sc) / r, 1, 11)], brCount++ * 12);
+        const offset = brCount * 12;
+        brData.set(d.pos, offset);
+        brData.set(d.pos, offset + 4);
+        brData[offset + 3] = r;
+        brData[offset + 7] = r;
+        brData[offset + 8] = 0.07 * sc;
+        brData[offset + 11] = clamp((0.42 * sc) / r, 1, 11);
+        brCount += 1;
       }
     }
 
     const p = this.press;
-    const touchPos = add3(p.at, p.n, p.r - p.depth);
+    const touchDepth = p.r - p.depth;
+    const touchX = p.at[0] + p.n[0] * touchDepth;
+    const touchY = p.at[1] + p.n[1] * touchDepth;
+    const touchZ = p.at[2] + p.n[2] * touchDepth;
     const ripVec = this._ripVec;
     const ripAmp = this._ripAmp;
     ripVec.fill(0);
     ripAmp.fill(0);
-    this.ripples.slice(0, 4).forEach((rp, i) => {
-      ripVec.set([...rp.at, rp.t], i * 4);
+    const rippleCount = Math.min(this.ripples.length, 4);
+    for (let i = 0; i < rippleCount; i += 1) {
+      const rp = this.ripples[i];
+      ripVec.set(rp.at, i * 4);
+      ripVec[i * 4 + 3] = rp.t;
       ripAmp[i] = rp.amp;
-    });
+    }
 
     const { p: prog, u } = this.main;
     gl.useProgram(prog);
@@ -1887,7 +1931,7 @@ export class JellicoSceneController {
     gl.uniform1f(u.uWave, this.core.wave);
     gl.uniform1i(u.uBN, brCount);
     gl.uniform4fv(u.uBr, brData);
-    gl.uniform4f(u.uTouch, touchPos[0], touchPos[1], touchPos[2], p.depth > 0.004 ? p.r : 0);
+    gl.uniform4f(u.uTouch, touchX, touchY, touchZ, p.depth > 0.004 ? p.r : 0);
     gl.uniform1i(u.uRN, Math.min(this.ripples.length, 4));
     gl.uniform4fv(u.uRip, ripVec);
     gl.uniform1fv(u.uRipA, ripAmp);
@@ -2038,6 +2082,12 @@ export class JellicoSceneController {
 
   setPaused(v) {
     this.paused = !!v;
+    if (this.paused && this.raf) {
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+    } else if (!this.paused) {
+      this.wake();
+    }
   }
   setSound(v) {
     this.soundOn = !!v;
@@ -2045,6 +2095,7 @@ export class JellicoSceneController {
   }
   setActive(v) {
     this.active = !!v;
+    this.wake();
   }
   scrollDrag(impulse) {
     if (!this.visible || this.paused || this.calm || this.destroyed || !Number.isFinite(impulse)) return;
@@ -2061,6 +2112,7 @@ export class JellicoSceneController {
         b.pitch.v += -kick * 2.4;
       }
     }
+    this.wake();
   }
 
   setPicking(v) {
@@ -2082,6 +2134,7 @@ export class JellicoSceneController {
       core.fizz = 0;
       core.glow = 0;
     }
+    this.wake();
   }
 
   celebratePick() {
@@ -2099,6 +2152,7 @@ export class JellicoSceneController {
       this.tweens.to(core, { twirl: Math.PI * 2 }, { duration: 0.65, ease: "power2.out" });
     }
     jellySound.boing(0.6, core.scale);
+    this.wake();
   }
 
   async playIntro(onReveal) {

@@ -12,7 +12,6 @@ import {
 } from "../data/techTopics.js";
 import "./TechPracticePage.css";
 
-export const FAST_TICK_MS = 70;
 export const LAND_TICKS = 8;
 const LAND_SETTLE_MS = 340;
 const LANDED_STATE_MS = 700;
@@ -61,17 +60,21 @@ export default function TechPracticePage({ onBack, onStart }) {
   const selectedTopic = topics.find((topic) => topic.id === selection.topicId) ?? null;
   const selectedSubtopic = selectedTopic?.subtopics.find((subtopic) => subtopic.id === selection.id) ?? null;
 
-  const selectEntry = (entry) => {
-    if (!entry) return;
-    spinRunIdRef.current += 1;
-    clearTimeout(spinTimeoutRef.current);
-    clearTimeout(landedTimeoutRef.current);
+  const commitEntry = (entry) => {
     setSpinning(false);
     setSelection(entry);
     setSpinDisplay(entry);
     setTargetSeconds(entry.durationSeconds);
     setHintsOpen(false);
     setJustLanded(false);
+  };
+
+  const selectEntry = (entry) => {
+    if (!entry) return;
+    spinRunIdRef.current += 1;
+    clearTimeout(spinTimeoutRef.current);
+    clearTimeout(landedTimeoutRef.current);
+    commitEntry(entry);
   };
 
   const chooseTrack = (id) => {
@@ -140,7 +143,7 @@ export default function TechPracticePage({ onBack, onStart }) {
     });
 
     if (spinRunIdRef.current !== runId) return;
-    selectEntry(finalEntry);
+    commitEntry(finalEntry);
     setSpinning(false);
     setJustLanded(true);
     landedTimeoutRef.current = setTimeout(() => {

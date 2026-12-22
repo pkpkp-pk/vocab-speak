@@ -55,9 +55,7 @@ function yesterdayKey() {
   return dateKey(d);
 }
 
-// Slot-machine timing: fast constant spin while we have no result yet,
-// then a short decelerating run that lands exactly on the final topic.
-const FAST_TICK_MS = 70;
+// Slot-machine deceleration lands exactly on the final topic.
 const LAND_TICKS = 8;
 
 // Must match the .stage-fade transition duration in App.css.

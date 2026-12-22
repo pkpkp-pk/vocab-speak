@@ -101,20 +101,40 @@ test("absorbBody stops after flight when a newer split supersedes it", async () 
 });
 
 test("invisible pointer movement does not read canvas coordinates", () => {
-  const controller = controllerShell();
-  let reads = 0;
-  Object.assign(controller, {
-    visible: false,
-    grab: null,
-    ptr: { x: 0.5, y: 0.45 },
-    w: 100,
-    h: 100,
-    canvas: {},
-    at() { reads += 1; return [0, 0]; },
-  });
+  const previousWindow = globalThis.window;
+  const previousRequest = globalThis.requestAnimationFrame;
+  const previousCancel = globalThis.cancelAnimationFrame;
+  globalThis.window = {
+    location: { search: "" },
+    devicePixelRatio: 1,
+    matchMedia: () => ({ matches: false }),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.cancelAnimationFrame = () => {};
+  const canvas = {
+    style: {},
+    getContext: () => null,
+    addEventListener() {},
+    removeEventListener() {},
+    getBoundingClientRect: () => ({ width: 100, height: 100 }),
+  };
 
-  controller.onMove({ pointerId: 1, pointerType: "mouse", target: null });
-  assert.equal(reads, 0);
+  try {
+    const controller = new JellicoSceneController(canvas);
+    controller.visible = false;
+    controller.grab = null;
+    let reads = 0;
+    controller.at = () => { reads += 1; return [0, 0]; };
+    controller.onMove({ pointerId: 1, pointerType: "mouse", target: null });
+    assert.equal(reads, 0);
+    controller.destroy();
+  } finally {
+    globalThis.window = previousWindow;
+    globalThis.requestAnimationFrame = previousRequest;
+    globalThis.cancelAnimationFrame = previousCancel;
+  }
 });
 
 test("pausing cancels rendering and resuming schedules one frame", () => {

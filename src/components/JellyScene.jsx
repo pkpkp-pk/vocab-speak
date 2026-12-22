@@ -82,6 +82,9 @@ export default function JellyScene({
     canvas.setAttribute("aria-hidden", "true");
     host.appendChild(canvas);
 
+    let lastScrollY = typeof window !== "undefined" ? window.scrollY : 0;
+    let pendingDelta = 0;
+    let scrollRaf = 0;
     let ctrl = null;
     const runIntro = !!intro;
     try {
@@ -93,6 +96,13 @@ export default function JellyScene({
         onSelect,
         intro: runIntro,
         onSplitFrame: syncSplitWords,
+        onVisibilityChange: (visible) => {
+          if (!visible) return;
+          pendingDelta = 0;
+          lastScrollY = window.scrollY;
+          if (scrollRaf) cancelAnimationFrame(scrollRaf);
+          scrollRaf = 0;
+        },
       });
       if (!ctrl.gl && !ctrl.ctx2d) {
         ctrl.destroy();
@@ -130,20 +140,28 @@ export default function JellyScene({
         : null;
     themeObs?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
-    let lastScrollY = typeof window !== "undefined" ? window.scrollY : 0;
-    let pendingDelta = 0;
-    let scrollRaf = 0;
     const flushScroll = () => {
       scrollRaf = 0;
+      const ctrl = ctrlRef.current;
+      if (!ctrl?.visible) {
+        pendingDelta = 0;
+        return;
+      }
       const delta = Math.max(-120, Math.min(120, pendingDelta));
       pendingDelta = 0;
       if (Math.abs(delta) > 0.5) {
-        ctrlRef.current?.scrollDrag(delta * 0.0028);
+        ctrl.scrollDrag(delta * 0.0028);
       }
     };
     const onScroll = () => {
-      if (!ctrlRef.current) return;
+      const ctrl = ctrlRef.current;
+      if (!ctrl) return;
       const y = window.scrollY;
+      if (!ctrl.visible) {
+        pendingDelta = 0;
+        lastScrollY = y;
+        return;
+      }
       pendingDelta += y - lastScrollY;
       lastScrollY = y;
       if (!scrollRaf) {

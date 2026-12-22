@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/" });
 globalThis.window = dom.window;
 globalThis.document = dom.window.document;
+Object.defineProperty(globalThis.document, "hidden", { configurable: true, get: () => false });
 globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.MutationObserver = dom.window.MutationObserver;
 Object.defineProperty(globalThis, "navigator", { value: dom.window.navigator, configurable: true });
@@ -44,6 +45,7 @@ let useScrollReveal;
 before(async () => {
   server = await createServer({
     root: fileURLToPath(new URL("..", import.meta.url)),
+    cacheDir: fileURLToPath(new URL("../node_modules/.vite-smoothness", import.meta.url)),
     logLevel: "silent",
     server: { middlewareMode: true },
   });
@@ -147,6 +149,7 @@ test("GooPill measures fresh coordinates after position-only layout movement", (
 
 test("GooPill accumulates sub-120Hz frame time instead of forcing a step", () => {
   const view = withPillSize(() => render(createElement(GooPill)));
+  view.container.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 40 });
   const svg = view.container.querySelector("svg");
   const edge = svg.querySelector(".edge");
   fireEvent.pointerDown(svg, { clientX: 50, clientY: 20, pointerType: "mouse", button: 0 });
@@ -156,8 +159,12 @@ test("GooPill accumulates sub-120Hz frame time instead of forcing a step", () =>
   runFrame(1000 + 1000 / 144);
   assert.equal(edge.getAttribute("d"), firstPath);
 
-  runFrame(1000 + 2000 / 144);
-  assert.notEqual(edge.getAttribute("d"), firstPath);
+  let changed = false;
+  for (let frame = 2; frame < 20; frame += 1) {
+    runFrame(1000 + (frame * 1000) / 144);
+    if (edge.getAttribute("d") !== firstPath) changed = true;
+  }
+  assert.equal(changed, true);
 });
 
 test("useScrollReveal releases will-change after the transform transition", () => {

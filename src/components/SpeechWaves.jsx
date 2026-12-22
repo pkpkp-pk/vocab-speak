@@ -40,7 +40,7 @@ export default function SpeechWaves({ active = false, levelRef = null, bandsRef 
 
   useEffect(() => {
     activeRef.current = active;
-    if (active) wakeRef.current();
+    wakeRef.current();
   }, [active]);
 
   useEffect(() => {
@@ -69,6 +69,14 @@ export default function SpeechWaves({ active = false, levelRef = null, bandsRef 
     let voice = 0; // gently smoothed normalized speech energy 0..1
     let presence = 0; // fade in on mount, 0..1
     const smoothBands = new Float32Array(32);
+    let rowCount = 0;
+    let uXRow = new Float32Array(0);
+    let lobeRow = new Float32Array(0);
+    let swellRow = new Float32Array(0);
+    let chatterRow = new Float32Array(0);
+    let specRow = new Float32Array(0);
+    let taperRow = new Float32Array(0);
+    let hoverRow = new Float32Array(0);
     let cachedGrad = null;
     let cachedGradKey = "";
     const pointer = { x: -9999, y: -9999, sx: -9999, sy: -9999, power: 0, target: 0 };
@@ -77,10 +85,21 @@ export default function SpeechWaves({ active = false, levelRef = null, bandsRef 
       const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
       const nextW = window.innerWidth;
       const nextH = window.innerHeight;
-      if (nextW === width && nextH === height && nextDpr === dpr) return;
+      if (nextW === width && nextH === height && nextDpr === dpr) {
+        wake();
+        return;
+      }
       dpr = nextDpr;
       width = nextW;
       height = nextH;
+      rowCount = Math.floor((width + STEP * 2) / STEP) + 1;
+      uXRow = new Float32Array(rowCount);
+      lobeRow = new Float32Array(rowCount);
+      swellRow = new Float32Array(rowCount);
+      chatterRow = new Float32Array(rowCount);
+      specRow = new Float32Array(rowCount);
+      taperRow = new Float32Array(rowCount);
+      hoverRow = new Float32Array(rowCount);
       cachedGrad = null;
       cachedGradKey = "";
       canvas.width = Math.round(width * dpr);
@@ -88,6 +107,7 @@ export default function SpeechWaves({ active = false, levelRef = null, bandsRef 
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      wake();
     };
 
     const onMove = (e) => {
@@ -120,15 +140,15 @@ export default function SpeechWaves({ active = false, levelRef = null, bandsRef 
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
-      // Steady sliding rainbow gradient across the viewport (cached every ~3px of phase shift).
+      // Steady sliding rainbow gradient across the viewport (cached per 1px of phase shift).
       const cycle = Math.max(width * 1.1, 700);
       const shift = (time * 48) % cycle;
-      const shiftBucket = Math.floor(shift / 3);
+      const shiftBucket = Math.floor(shift);
       const gradKey = `${width}:${dark ? 1 : 0}:${shiftBucket}`;
       if (!cachedGrad || cachedGradKey !== gradKey) {
         const gradient = ctx.createLinearGradient(0, 0, width, 0);
         const stops = 48;
-        const snappedShift = shiftBucket * 3;
+        const snappedShift = shiftBucket;
         for (let i = 0; i <= stops; i += 1) {
           const x = (i / stops) * width;
           const hue = (((x - snappedShift) / cycle) * 360 + 350 + 720) % 360;
@@ -143,6 +163,25 @@ export default function SpeechWaves({ active = false, levelRef = null, bandsRef 
       const cy = CENTER_BAND.y * height;
       const reach = Math.max(height * CENTER_BAND.spread, 36);
       const bandAlpha = lerp(CENTER_BAND.alpha, 0.8, visEase);
+      const pointerDy = cy - pointer.sy;
+
+      for (let i = 0; i < rowCount; i += 1) {
+        const x = -STEP + i * STEP;
+        const uX = clamp(x / Math.max(width, 1), 0, 1);
+        const lobe = Math.sin(x * 0.0042 - time * CENTER_BAND.speed * 0.9 + CENTER_BAND.phase);
+        uXRow[i] = uX;
+        lobeRow[i] = lobe;
+        swellRow[i] = 0.35 + 0.65 * Math.abs(lobe);
+        chatterRow[i] = 0.5 + 0.5 * Math.sin(x * 0.0088 - wavePhase * 0.85 + CENTER_BAND.phase * 2);
+        specRow[i] = visEase > 0.01 ? sampleSpectrum(bandsData, Math.abs(uXRow[i] - 0.5) * 2 * 0.82) : 0;
+        taperRow[i] = Math.pow(Math.sin(uXRow[i] * Math.PI), 0.9);
+        if (hoverStrength > 0.002) {
+          const dx = x - pointer.sx;
+          hoverRow[i] = Math.exp(-(dx * dx) / (2 * 165 * 165) - (pointerDy * pointerDy) / (2 * 140 * 140)) * hoverStrength;
+        } else {
+          hoverRow[i] = 0;
+        }
+      }
 
       for (let s = 0; s < STRANDS; s += 1) {
         const u = s / (STRANDS - 1);
@@ -154,21 +193,17 @@ export default function SpeechWaves({ active = false, levelRef = null, bandsRef 
           (dark ? 0.82 : 0.92);
         ctx.beginPath();
 
-        for (let x = -STEP; x <= width + STEP; x += STEP) {
-          const uX = clamp(x / Math.max(width, 1), 0, 1);
-
-          const lobe = Math.sin(x * 0.0042 - time * CENTER_BAND.speed * 0.9 + CENTER_BAND.phase);
-          const swell = 0.35 + 0.65 * Math.abs(lobe);
-          const chatter = 0.5 + 0.5 * Math.sin(x * 0.0088 - wavePhase * 0.85 + CENTER_BAND.phase * 2);
+        for (let i = 0; i < rowCount; i += 1) {
+          const x = -STEP + i * STEP;
+          const lobe = lobeRow[i];
           const carrier = Math.sin(x * 0.0076 - wavePhase + off * 1.65 + CENTER_BAND.phase);
 
-          let amp = reach * swell * (0.62 + 0.38 * chatter) * (1 - visEase * 0.18);
+          let amp = reach * swellRow[i] * (0.62 + 0.38 * chatterRow[i]) * (1 - visEase * 0.18);
           let extraWave = off * reach * 0.34 * lobe * (1 - visEase * 0.3);
 
           if (visEase > 0.01) {
-            const centerDist = Math.abs(uX - 0.5) * 2;
-            const spec = sampleSpectrum(bandsData, centerDist * 0.82);
-            const taper = Math.pow(Math.sin(uX * Math.PI), 0.9);
+            const spec = specRow[i];
+            const taper = taperRow[i];
             const dynamicHeight = Math.min(height * 0.095, 68);
             const energy = clamp(voice * 0.78 + spec * 0.24, 0, 1);
             const rollingWave = Math.sin(x * 0.0056 - visPhase + off * 1.3);
@@ -178,14 +213,13 @@ export default function SpeechWaves({ active = false, levelRef = null, bandsRef 
 
           if (hoverStrength > 0.002) {
             const dx = x - pointer.sx;
-            const dy = cy - pointer.sy;
-            const gauss = Math.exp(-(dx * dx) / (2 * 165 * 165) - (dy * dy) / (2 * 140 * 140)) * hoverStrength;
+            const gauss = hoverRow[i];
             amp *= 1 + 0.25 * gauss;
-            extraWave += Math.tanh(dy / 90) * gauss * 12 + Math.sin(dx * 0.024 - time * 3.2) * gauss * 4;
+            extraWave += Math.tanh(pointerDy / 90) * gauss * 12 + Math.sin(dx * 0.024 - time * 3.2) * gauss * 4;
           }
 
           const y = cy + carrier * amp * (0.47 + 0.65 * Math.abs(off)) + extraWave;
-          if (x === -STEP) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         }
 
         ctx.strokeStyle = gradient;
@@ -225,7 +259,7 @@ export default function SpeechWaves({ active = false, levelRef = null, bandsRef 
 
       presence += (1 - presence) * (1 - Math.exp(-dt * 1.8));
       draw(dt);
-      const settled = still && presence > 0.995 && Math.abs(activeMix - mixGoal) < 0.005 && voice < 0.005;
+      const settled = still && !activeRef.current && presence > 0.995 && Math.abs(activeMix - mixGoal) < 0.005 && voice < 0.005;
       if (!settled) {
         raf = requestAnimationFrame(frame);
       }
@@ -243,6 +277,15 @@ export default function SpeechWaves({ active = false, levelRef = null, bandsRef 
         last = 0;
       } else wake();
     };
+    const onMotionChange = () => {
+      last = 0;
+      wake();
+    };
+    const themeObserver = typeof MutationObserver === "function"
+      ? new MutationObserver(() => wake())
+      : null;
+    themeObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    motion?.addEventListener?.("change", onMotionChange);
 
     resize();
     window.addEventListener("resize", resize);
@@ -253,6 +296,8 @@ export default function SpeechWaves({ active = false, levelRef = null, bandsRef 
 
     return () => {
       if (raf) cancelAnimationFrame(raf);
+      themeObserver?.disconnect();
+      motion?.removeEventListener?.("change", onMotionChange);
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onMove);
       document.removeEventListener("pointerleave", onLeave);

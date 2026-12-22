@@ -10,6 +10,26 @@ import { useAudioAnalysis, checkMic } from "../hooks/useAudioAnalysis.js";
 import { preparePlaybackAudio } from "../lib/playbackAudio.js";
 import "./SessionScreen.css";
 
+const TRANSCRIPT_TOKEN_RE = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
+
+function transcriptTokens(text) {
+  return [...text.matchAll(TRANSCRIPT_TOKEN_RE)].map((match) => ({
+    value: match[0].toLowerCase().replace(/['’]/g, ""),
+    index: match.index,
+  }));
+}
+
+export function getVerifiedTrailingSuffix(joined, full) {
+  if (!joined || !full) return "";
+  const joinedTokens = transcriptTokens(joined);
+  const fullTokens = transcriptTokens(full);
+  if (!joinedTokens.length || joinedTokens.length >= fullTokens.length) return "";
+  for (let i = 0; i < joinedTokens.length; i += 1) {
+    if (joinedTokens[i].value !== fullTokens[i].value) return "";
+  }
+  return full.slice(fullTokens[joinedTokens.length].index).trim();
+}
+
 // Verdict from the pre-session mic check numbers.
 function micVerdict({ floorDb, peakDb, voicedPct }) {
   if (voicedPct < 0.05 && floorDb < -70) {
@@ -266,17 +286,13 @@ export default function SessionScreen({
           ...(finalSpeech.trailingHints?.length ? { wordHints: finalSpeech.trailingHints } : {}),
         });
       } else {
-        const joinedWords = joined.split(/\s+/).filter(Boolean);
-        const fullWords = full.split(/\s+/).filter(Boolean);
-        if (fullWords.length > joinedWords.length) {
-          const leftover = fullWords.slice(joinedWords.length).join(" ").trim();
-          if (leftover) {
-            speechSegments.push({
-              text: leftover,
-              endedAt: durationSeconds,
-              ...(finalSpeech.trailingHints?.length ? { wordHints: finalSpeech.trailingHints } : {}),
-            });
-          }
+        const leftover = getVerifiedTrailingSuffix(joined, full);
+        if (leftover) {
+          speechSegments.push({
+            text: leftover,
+            endedAt: durationSeconds,
+            ...(finalSpeech.trailingHints?.length ? { wordHints: finalSpeech.trailingHints } : {}),
+          });
         }
       }
     }

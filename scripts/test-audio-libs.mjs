@@ -282,7 +282,12 @@ check("empty transcript → null", analyzeVocabulary("", {}) === null);
 // Render the real component (through vite's SSR loader) and check the markup.
 {
   const root = fileURLToPath(new URL("..", import.meta.url));
-  const server = await createServer({ root, logLevel: "silent", server: { middlewareMode: true } });
+  const server = await createServer({
+    root,
+    cacheDir: fileURLToPath(new URL("../node_modules/.vite-audio-libs", import.meta.url)),
+    logLevel: "silent",
+    server: { middlewareMode: true },
+  });
   try {
     const { default: TranscriptHeatmap, classifyTranscriptTokens } = await server.ssrLoadModule(
       "/src/components/TranscriptHeatmap.jsx"

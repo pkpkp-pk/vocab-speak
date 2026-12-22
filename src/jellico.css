@@ -2318,7 +2318,7 @@ html[data-theme] .scroll-reveal {
   transform: translateY(28px) scale(0.97);
   transition: opacity 0.52s ease, transform 0.86s var(--boing);
   transition-delay: var(--reveal-delay, 0ms);
-  will-change: opacity, transform;
+  will-change: auto;
 }
 html[data-theme] .scroll-reveal.is-revealed {
   opacity: 1;

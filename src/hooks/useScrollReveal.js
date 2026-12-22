@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 
+const RELEASE_FALLBACK_MS = 1400;
+
 /**
  * Observes `.scroll-reveal` elements within `rootRef` and marks them
  * `.is-revealed` once they enter the viewport (or immediately when reduced
@@ -15,10 +17,39 @@ export function useScrollReveal(rootRef, triggerKey) {
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const releaseCleanups = [];
 
-    if (reducedMotion || typeof window === "undefined" || typeof window.IntersectionObserver !== "function") {
+    const scheduleRelease = (node) => {
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        clearTimeout(timeout);
+        node.removeEventListener("transitionend", onTransitionEnd);
+        node.style.removeProperty("will-change");
+      };
+      const onTransitionEnd = (event) => {
+        if (event.target === node && event.propertyName === "transform") release();
+      };
+      const timeout = setTimeout(release, RELEASE_FALLBACK_MS);
+      node.addEventListener("transitionend", onTransitionEnd);
+      releaseCleanups.push(release);
+    };
+
+    const reveal = (node) => {
+      node.style.willChange = "opacity, transform";
+      node.classList.add("is-revealed");
+      scheduleRelease(node);
+    };
+
+    if (reducedMotion) {
       nodes.forEach((node) => node.classList.add("is-revealed"));
       return undefined;
+    }
+
+    if (typeof window === "undefined" || typeof window.IntersectionObserver !== "function") {
+      nodes.forEach(reveal);
+      return () => releaseCleanups.forEach((release) => release());
     }
 
     const revealInView = () => {
@@ -27,7 +58,7 @@ export function useScrollReveal(rootRef, triggerKey) {
         if (node.classList.contains("is-revealed")) continue;
         const rect = node.getBoundingClientRect();
         if (rect.top <= vh * 0.96 && rect.bottom >= 0) {
-          node.classList.add("is-revealed");
+          reveal(node);
           observer.unobserve(node);
         }
       }
@@ -37,7 +68,7 @@ export function useScrollReveal(rootRef, triggerKey) {
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting || entry.boundingClientRect.top <= (window.innerHeight || 800)) {
-            entry.target.classList.add("is-revealed");
+            reveal(entry.target);
             observer.unobserve(entry.target);
           }
         }
@@ -48,6 +79,9 @@ export function useScrollReveal(rootRef, triggerKey) {
     nodes.forEach((node) => observer.observe(node));
     revealInView();
 
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      releaseCleanups.forEach((release) => release());
+    };
   }, [rootRef, triggerKey]);
 }

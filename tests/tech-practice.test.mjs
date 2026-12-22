@@ -27,6 +27,7 @@ let getTechLandDelay;
 before(async () => {
   server = await createServer({
     root: fileURLToPath(new URL("..", import.meta.url)),
+    cacheDir: fileURLToPath(new URL("../node_modules/.vite-tech-practice", import.meta.url)),
     logLevel: "silent",
     server: { middlewareMode: true },
   });

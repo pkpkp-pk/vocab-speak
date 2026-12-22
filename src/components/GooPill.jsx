@@ -32,6 +32,7 @@ export default function GooPill({ dark = false, most = Infinity, interactive = t
     let lowRange = [0, 1];
     let rafId = 0;
     let lastTime = 0;
+    let accumulator = 0;
     let stillFrames = 0;
 
     const pointer = { x: -999, y: -999, vx: 0, vy: 0, over: false };
@@ -146,13 +147,14 @@ export default function GooPill({ dark = false, most = Infinity, interactive = t
           vel[i] += ny[i] * sag;
         }
       }
-      const dtMs = lastTime ? Math.min(32, now - lastTime) : 16;
+      const frameDt = lastTime ? Math.min(0.032, (now - lastTime) / 1000) : 1 / 60;
       lastTime = now;
-      const steps = Math.min(4, Math.max(1, Math.round(dtMs / 8.3)));
       const subDt = 1 / 120;
+      accumulator = Math.min(accumulator + frameDt, subDt * 4);
+      let steps = 0;
       let energy = 0;
 
-      for (let s = 0; s < steps; s++) {
+      while (accumulator >= subDt && steps < 4) {
         for (let i = 0; i < count; i++) {
           const prev = disp[i ? i - 1 : count - 1];
           const next = disp[i < count - 1 ? i + 1 : 0];
@@ -169,6 +171,8 @@ export default function GooPill({ dark = false, most = Infinity, interactive = t
         for (let i = 0; i < count; i++) {
           disp[i] = Math.max(-height * 0.25, Math.min(height * 0.25, disp[i] + vel[i] * subDt));
         }
+        accumulator -= subDt;
+        steps += 1;
       }
       pointer.vx *= 0.7;
       pointer.vy *= 0.7;
@@ -180,6 +184,7 @@ export default function GooPill({ dark = false, most = Infinity, interactive = t
 
       if (energy < 1.2 && ++stillFrames > 12) {
         lastTime = 0;
+        accumulator = 0;
         return;
       }
       rafId = requestAnimationFrame(tick);
@@ -189,15 +194,14 @@ export default function GooPill({ dark = false, most = Infinity, interactive = t
       stillFrames = 0;
       if (count && !rafId && !reducedMotion()) {
         lastTime = 0;
+        accumulator = 0;
         rafId = requestAnimationFrame(tick);
       }
     };
 
     let pendingScrollDelta = 0;
-    let cachedRect = null;
-    const invalidateRect = () => { cachedRect = null; };
     const toLocal = (event) => {
-      const rect = cachedRect || (cachedRect = host.getBoundingClientRect());
+      const rect = host.getBoundingClientRect();
       return [
         (event.clientX - rect.left) * (width / (rect.width || 1)),
         (event.clientY - rect.top) * (height / (rect.height || 1)),
@@ -240,7 +244,6 @@ export default function GooPill({ dark = false, most = Infinity, interactive = t
 
     let lastScrollY = typeof window !== "undefined" ? window.scrollY : 0;
     const onScroll = () => {
-      cachedRect = null;
       if (!scrollSag || !count || reducedMotion()) return;
       const y = window.scrollY;
       const delta = Math.max(-120, Math.min(120, y - lastScrollY));
@@ -252,7 +255,6 @@ export default function GooPill({ dark = false, most = Infinity, interactive = t
 
     let layoutRaf = 0;
     const scheduleLayout = () => {
-      cachedRect = null;
       if (!layoutRaf) {
         layoutRaf = requestAnimationFrame(() => {
           layoutRaf = 0;
@@ -272,8 +274,6 @@ export default function GooPill({ dark = false, most = Infinity, interactive = t
     }
     if (scrollSag) {
       window.addEventListener("scroll", onScroll, { passive: true });
-    } else if (interactive) {
-      window.addEventListener("scroll", invalidateRect, { passive: true });
     }
 
     return () => {
@@ -281,9 +281,6 @@ export default function GooPill({ dark = false, most = Infinity, interactive = t
       if (layoutRaf) cancelAnimationFrame(layoutRaf);
       if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener("resize", scheduleLayout);
-      if (!scrollSag && interactive) {
-        window.removeEventListener("scroll", invalidateRect);
-      }
       if (interactive) {
         host.removeEventListener("pointerdown", onDown);
         host.removeEventListener("pointerleave", onLeave);
