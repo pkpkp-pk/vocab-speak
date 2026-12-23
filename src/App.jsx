@@ -506,6 +506,7 @@ export default function App() {
                   landed={justLanded}
                   intro={wantIntroRef.current}
                   onIntroDone={() => setBooted(true)}
+                  showControls
                 />
               </div>
               <div className="hero-dock press">

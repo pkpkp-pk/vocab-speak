@@ -36,6 +36,7 @@ export default function JellyScene({
   onIntroDone,
   levelRef,
   onSelect,
+  showControls = false,
 }) {
   const hostRef = useRef(null);
   const ctrlRef = useRef(null);
@@ -247,44 +248,46 @@ export default function JellyScene({
           })}
         </div>
       )}
-      <div className="knobs">
-        <button
-          type="button"
-          className="jelly-sound"
-          onClick={() => setSound((s) => !s)}
-          aria-label={sound ? "Mute jelly sounds" : "Enable jelly sounds"}
-          aria-pressed={sound}
-          title={sound ? "Turn sound off" : "Turn sound on"}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M11 5L6 9H3v6h3l5 4V5z" />
-            {sound ? (
-              <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" />
-            ) : (
-              <path d="M16 9l5 6M21 9l-5 6" />
-            )}
-          </svg>
-        </button>
-        <button
-          type="button"
-          className="jelly-pause"
-          onClick={() => setPaused((p) => !p)}
-          aria-label={paused ? "Resume animation" : "Pause animation"}
-          aria-pressed={paused}
-          title={paused ? "Move again" : "Hold still"}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            {paused ? (
-              <path d="M8 5l11 7-11 7V5z" />
-            ) : (
-              <>
-                <path d="M8 5v14" />
-                <path d="M16 5v14" />
-              </>
-            )}
-          </svg>
-        </button>
-      </div>
+      {showControls && (
+        <div className="knobs">
+          <button
+            type="button"
+            className="jelly-sound"
+            onClick={() => setSound((s) => !s)}
+            aria-label={sound ? "Mute jelly sounds" : "Enable jelly sounds"}
+            aria-pressed={sound}
+            title={sound ? "Turn sound off" : "Turn sound on"}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M11 5L6 9H3v6h3l5 4V5z" />
+              {sound ? (
+                <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" />
+              ) : (
+                <path d="M16 9l5 6M21 9l-5 6" />
+              )}
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="jelly-pause"
+            onClick={() => setPaused((p) => !p)}
+            aria-label={paused ? "Resume animation" : "Pause animation"}
+            aria-pressed={paused}
+            title={paused ? "Move again" : "Hold still"}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              {paused ? (
+                <path d="M8 5l11 7-11 7V5z" />
+              ) : (
+                <>
+                  <path d="M8 5v14" />
+                  <path d="M16 5v14" />
+                </>
+              )}
+            </svg>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
