@@ -1510,6 +1510,7 @@ export class JellicoSceneController {
         this.absorbBody(b);
       } else {
         b.off = [b.pos[0] - this.core.home[0] + clamp(g.fling[0] * 0.05, -0.5, 0.5), b.pos[1] - this.core.home[1] + clamp(g.fling[1] * 0.05, -0.5, 0.5), 0.45];
+        b.home = [this.core.home[0] + b.off[0], this.core.home[1] + b.off[1], b.off[2]];
         b.vel = [clamp(g.fling[0] * 0.28, -2.5, 2.5), clamp(g.fling[1] * 0.28, -2.5, 2.5), 0];
       }
     } else {
@@ -1711,8 +1712,11 @@ export class JellicoSceneController {
             b.off[1] += (dy / dist) * (minDist - dist) * d;
           }
         }
-        b.off[0] = clamp(b.off[0], -halfW * 0.8, halfW * 0.8);
-        b.off[1] = clamp(b.off[1], -halfH * 0.72, halfH * 0.72);
+        b.off[0] = clamp(b.off[0], -halfW * 0.88, halfW * 0.88);
+        b.off[1] = clamp(b.off[1], -halfH * 0.8, halfH * 0.8);
+        b.home[0] = this.core.home[0] + b.off[0];
+        b.home[1] = this.core.home[1] + b.off[1];
+        b.home[2] = b.off[2];
       }
     }
 

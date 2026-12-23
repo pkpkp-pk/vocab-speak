@@ -160,3 +160,41 @@ test("pausing cancels rendering and resuming schedules one frame", () => {
     globalThis.cancelAnimationFrame = previousCancel;
   }
 });
+
+test("releasing a carried detached child keeps its home at the dropped position", () => {
+  const previousWindow = globalThis.window;
+  const previousRequest = globalThis.requestAnimationFrame;
+  const previousCancel = globalThis.cancelAnimationFrame;
+  globalThis.window = {
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: () => ({ matches: false }),
+    location: { search: "" },
+    devicePixelRatio: 1,
+  };
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.cancelAnimationFrame = () => {};
+  const canvas = {
+    style: {},
+    getContext: () => null,
+    addEventListener() {},
+    removeEventListener() {},
+    getBoundingClientRect: () => ({ width: 100, height: 100 }),
+  };
+
+  try {
+    const controller = new JellicoSceneController(canvas);
+    const child = { pos: [1.9, 0.8, 0.45], home: [0.2, 0.1, 0.2], held: [1.9, 0.8, 0.45], off: [0.2, 0.1, 0.2], vel: [0, 0, 0] };
+    controller.bodies.push(child);
+    controller.grab = { id: 1, body: child, carry: true, fling: [0, 0, 0] };
+
+    controller.onUp({ pointerId: 1, pointerType: "mouse" });
+    assert.deepEqual(child.off, [1.9, 0.8, 0.45]);
+    assert.deepEqual(child.home, [1.9, 0.8, 0.45]);
+    controller.destroy();
+  } finally {
+    globalThis.window = previousWindow;
+    globalThis.requestAnimationFrame = previousRequest;
+    globalThis.cancelAnimationFrame = previousCancel;
+  }
+});

@@ -37,13 +37,17 @@ export function useScrollReveal(rootRef, triggerKey) {
     };
 
     const reveal = (node) => {
+      node.dataset.revealed = "true";
       node.style.willChange = "opacity, transform";
       node.classList.add("is-revealed");
       scheduleRelease(node);
     };
 
     if (reducedMotion) {
-      nodes.forEach((node) => node.classList.add("is-revealed"));
+      nodes.forEach((node) => {
+        node.dataset.revealed = "true";
+        node.classList.add("is-revealed");
+      });
       return undefined;
     }
 
@@ -55,7 +59,7 @@ export function useScrollReveal(rootRef, triggerKey) {
     const revealInView = () => {
       const vh = window.innerHeight || 800;
       for (const node of nodes) {
-        if (node.classList.contains("is-revealed")) continue;
+        if (node.dataset.revealed === "true" || node.classList.contains("is-revealed")) continue;
         const rect = node.getBoundingClientRect();
         if (rect.top <= vh * 0.96 && rect.bottom >= 0) {
           reveal(node);

@@ -2320,7 +2320,8 @@ html[data-theme] .scroll-reveal {
   transition-delay: var(--reveal-delay, 0ms);
   will-change: auto;
 }
-html[data-theme] .scroll-reveal.is-revealed {
+html[data-theme] .scroll-reveal.is-revealed,
+html[data-theme] .scroll-reveal[data-revealed="true"] {
   opacity: 1;
   transform: none;
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Modal from "./Modal.jsx";
 import { CATEGORIES, DIFFICULTIES } from "../data/topics.js";
+import { sendCustomPromptEmail } from "../lib/emailPrompt.js";
 import "./CustomTopicModal.css";
 
 const emptyForm = { title: "", prompt: "", category: "society", difficulty: "intermediate", keywords: "" };
@@ -33,7 +34,7 @@ export default function CustomTopicModal({ open, onClose, customTopics, onAdd, o
       return;
     }
 
-    onAdd({
+    const newTopic = {
       id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       category: form.category,
       difficulty: form.difficulty,
@@ -41,7 +42,9 @@ export default function CustomTopicModal({ open, onClose, customTopics, onAdd, o
       prompt,
       keywords: keywords.length ? keywords : ["speak freely", "own words"],
       isCustom: true,
-    });
+    };
+    onAdd(newTopic);
+    void sendCustomPromptEmail(newTopic);
     setForm(emptyForm);
     setFormError(null);
   };

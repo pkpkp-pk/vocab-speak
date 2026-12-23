@@ -189,6 +189,10 @@ test("useScrollReveal releases will-change after the transform transition", () =
   });
   assert.equal(node.style.willChange, "opacity, transform");
 
+  assert.equal(node.dataset.revealed, "true");
+  node.className = "scroll-reveal on";
+  assert.equal(node.dataset.revealed, "true");
+
   fireEvent.transitionEnd(node, { propertyName: "transform" });
   assert.equal(node.style.willChange, "");
   unmount();
