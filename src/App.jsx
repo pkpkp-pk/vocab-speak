@@ -103,7 +103,7 @@ export default function App() {
   const [transcriptionProvider, setTranscriptionProvider] = useLocalStorage(
     "speakstage.transcriptionProvider",
     "browser",
-    (value) => ["browser", "whisper.cpp", "gemini-transcribe", "groq-whisper"].includes(value)
+    (value) => ["browser", "whisper.cpp", "groq-whisper"].includes(value)
   );
   useEffect(() => {
     try { window.localStorage.removeItem("vocabSpeak.geminiApiKey"); } catch { /* unavailable */ }
@@ -629,11 +629,9 @@ export default function App() {
                   <p className="aside-copy">
                     {selectedProvider.id === "whisper.cpp"
                       ? "On-device Whisper Base, prepared in the background."
-                      : selectedProvider.id === "gemini-transcribe"
-                        ? "Gemini Transcribe 1 with word timestamps after you finish."
-                        : selectedProvider.id === "groq-whisper"
-                          ? "Fast transcription after you finish."
-                          : "Live captions from your browser’s speech service."}
+                      : selectedProvider.id === "groq-whisper"
+                        ? "Fast transcription after you finish."
+                        : "Live captions from your browser’s speech service."}
                   </p>
                   {selectedProvider.id === "whisper.cpp" && (
                     <WhisperModelStatus
@@ -678,7 +676,6 @@ export default function App() {
               onTranscriptionProvider={setTranscriptionProvider}
               whisperModel={whisperModel}
               onRetryWhisper={() => setWhisperRetry((attempt) => attempt + 1)}
-              geminiApiKey={geminiApiKey}
               groqApiKey={groqApiKey}
               supabase={supabase}
               onOpenSettings={() => setSettingsOpen(true)}

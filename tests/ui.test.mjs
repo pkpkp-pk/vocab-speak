@@ -401,7 +401,7 @@ test("session waits for permission before starting and never starts recognition 
   assert.equal(instances.length, 0);
 });
 
-test("session exposes each transcription engine including Gemini Transcribe 1", async () => {
+test("session exposes browser, local Whisper, and Groq transcription engines", async () => {
   let requestedMic = false;
   navigator.mediaDevices = {
     getUserMedia: async () => { requestedMic = true; throw new Error("unexpected prompt"); },
@@ -411,14 +411,14 @@ test("session exposes each transcription engine including Gemini Transcribe 1", 
     targetSeconds: 120,
     onFinish() {},
     onExit() {},
-    transcriptionProvider: "gemini-transcribe",
+    transcriptionProvider: "groq-whisper",
     onTranscriptionProvider() {},
     countdownStepMs: 5,
   }));
 
   const selector = view.getByRole("combobox", { name: "Transcription provider" });
   assert.deepEqual([...selector.options].map((option) => option.value), [
-    "browser", "whisper.cpp", "gemini-transcribe", "groq-whisper",
+    "browser", "whisper.cpp", "groq-whisper",
   ]);
   fireEvent.click(view.getByRole("button", { name: "Start speaking" }));
   assert.equal(requestedMic, false); // 3-2-1 countdown first
@@ -771,87 +771,6 @@ test("after-session providers show browser live preview and finalize with the se
     assert.equal(finished.transcript, "Refined by Groq Whisper.");
     assert.equal(finished.segments[0].startedAt, 0.2);
     assert.ok(finished.audioBlob?.size > 0);
-  } finally {
-    if (prevRecorder === undefined) delete globalThis.MediaRecorder;
-    if (prevFetch === undefined) delete globalThis.fetch;
-    else globalThis.fetch = prevFetch;
-  }
-});
-
-test("gemini-transcribe shows browser live preview during speech and finalizes via /api/transcribe-gemini", async () => {
-  window.SpeechRecognition = Recognition;
-  const prevRecorder = globalThis.MediaRecorder;
-  const prevFetch = globalThis.fetch;
-
-  class MockMediaRecorder {
-    static isTypeSupported() { return true; }
-    constructor() {
-      this.state = "inactive";
-      this.mimeType = "audio/webm";
-      this.listeners = new Map();
-    }
-    addEventListener(type, fn) {
-      const list = this.listeners.get(type) ?? [];
-      list.push(fn);
-      this.listeners.set(type, list);
-    }
-    emit(type, payload = {}) {
-      for (const fn of this.listeners.get(type) ?? []) fn(payload);
-    }
-    start() { this.state = "recording"; }
-    stop() {
-      if (this.state === "inactive") return;
-      this.state = "inactive";
-      const chunk = new Blob([new Uint8Array([1, 2, 3, 4])], { type: "audio/webm" });
-      this.emit("dataavailable", { data: chunk });
-      this.emit("stop");
-    }
-  }
-
-  let geminiCalled = 0;
-  let sentKeyHeader = null;
-  globalThis.MediaRecorder = MockMediaRecorder;
-  globalThis.fetch = async (url, opts) => {
-    if (String(url) === "/api/transcribe-gemini") {
-      geminiCalled += 1;
-      sentKeyHeader = opts?.headers?.["X-Gemini-Api-Key"] ?? null;
-      return {
-        ok: true,
-        json: async () => ({
-          text: "Refined by Gemini.",
-          segments: [
-            { start: 0.1, end: 0.6, text: "Refined" },
-            { start: 0.65, end: 0.9, text: "by" },
-            { start: 0.95, end: 1.5, text: "Gemini." },
-          ],
-        }),
-      };
-    }
-    throw new Error(`unexpected fetch: ${url}`);
-  };
-
-  try {
-    const { result } = renderHook(() => useTranscription());
-    await act(async () => {
-      await result.current.start("gemini-transcribe", { stream: {}, startTime: performance.now() });
-    });
-    assert.equal(result.current.usingLivePreview, true);
-
-    act(() => {
-      instances.at(-1).emit([{ text: "browser draft", final: false }]);
-    });
-    assert.equal(result.current.interimTranscript, "browser draft");
-
-    let finished;
-    await act(async () => {
-      result.current.finishInput();
-      finished = await result.current.stop({ geminiApiKey: "user-gem-key" });
-    });
-    assert.equal(geminiCalled, 1);
-    assert.equal(sentKeyHeader, "user-gem-key");
-    assert.equal(finished.transcript, "Refined by Gemini.");
-    assert.equal(finished.segments.length, 3);
-    assert.equal(finished.segments[0].startedAt, 0.1);
   } finally {
     if (prevRecorder === undefined) delete globalThis.MediaRecorder;
     if (prevFetch === undefined) delete globalThis.fetch;

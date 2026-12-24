@@ -7,8 +7,8 @@ vocabulary, and estimated voice metrics.
 ## Features
 
 - Strict category/difficulty filters and browser-local custom topics.
-- Selectable transcription: browser speech, local Whisper.cpp, post-session Gemini Transcribe 1,
-  or post-session Groq Whisper Large V3.
+- Selectable transcription: browser speech, local Whisper.cpp, or post-session
+  Groq Whisper Large V3.
 - Optional mic calibration and local Web Audio level/pitch analysis.
 - Contraction-aware word counts, WPM, definite/possible filler distinctions,
   vocabulary diversity, and approximate transcript heatmaps.
@@ -69,16 +69,15 @@ Waveform analysis runs locally; the app does not upload those samples or save an
 permanent audio recording. Browser speech may send audio to the browser vendor.
 Whisper.cpp uses the quantized Whisper Base English model and transcribes locally.
 When Whisper is selected, the model downloads and initializes in the background
-before the session, then stays cached in this browser. Gemini Live streams
-microphone audio to Google as you speak. Groq receives the recorded
+before the session, then stays cached in this browser. Groq receives the recorded
 session after you finish. Review the selected provider's data-use terms before
 speaking sensitive content.
 
 When you finish while signed in, your transcript and metrics are saved to
 Supabase; guests can still receive Gemini feedback. The app's server-side
 Gemini and Groq keys are the defaults; optional personal keys override them
-for that page session and clear on reload. The Gemini live connection uses a
-one-use, short-lived token; Groq audio is proxied through the app and not stored.
+for that page session and clear on reload. Groq audio is proxied through the app
+and not stored.
 
 Voice/filler/word-timing metrics are estimates, not certification or pronunciation
 scores. Audio metrics are withheld after significant sampling gaps. Recognition

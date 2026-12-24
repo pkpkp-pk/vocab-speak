@@ -214,17 +214,6 @@ export function transcribeWithGroq(blob, apiKey, signal, supabase = null) {
   });
 }
 
-export function transcribeWithGemini(blob, apiKey, signal, supabase = null) {
-  return postAudioTranscription({
-    endpoint: "/api/transcribe-gemini",
-    blob,
-    apiKeyHeader: "X-Gemini-Api-Key",
-    apiKey,
-    signal,
-    supabase,
-  });
-}
-
 export function transcriptionErrorMessage(error) {
   const base = apiError(error?.message);
   if (typeof error?.detail === "string" && error.detail.trim()) {
@@ -236,6 +225,5 @@ export function transcriptionErrorMessage(error) {
 export const transcriptionProviders = [
   { id: "browser", label: "Browser speech", timing: "live" },
   { id: "whisper.cpp", label: "Whisper.cpp · on-device", timing: "after session" },
-  { id: "gemini-transcribe", label: "Gemini Transcribe 1", timing: "after session" },
   { id: "groq-whisper", label: "Groq Whisper Large V3", timing: "after session" },
 ];

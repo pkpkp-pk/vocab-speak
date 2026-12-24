@@ -76,8 +76,6 @@ function providerHint(provider) {
   switch (provider) {
     case "whisper.cpp":
       return "Whisper Base downloads and initializes in the background before you speak, then stays cached in this browser.";
-    case "gemini-transcribe":
-      return "Audio is sent to Gemini Transcribe 1 after you finish. The app's server key is used by default; add a personal key in Settings to override it.";
     case "groq-whisper":
       return "Audio is sent to Groq after you finish. The app's server key is used by default; add a personal key in Settings to override it.";
     default:
@@ -95,7 +93,6 @@ export default function SessionScreen({
   onTranscriptionProvider = () => {},
   whisperModel,
   onRetryWhisper,
-  geminiApiKey,
   groqApiKey,
   supabase = null,
   onOpenSettings,
@@ -266,7 +263,7 @@ export default function SessionScreen({
     const rawAudioBlob = await speech.finishAudio();
     const audioSamples = audio.stop();
     const [finalSpeech, playbackAudio] = await Promise.all([
-      speech.stop({ geminiApiKey, groqApiKey, supabase }),
+      speech.stop({ groqApiKey, supabase }),
       rawAudioBlob ? preparePlaybackAudio(rawAudioBlob, 0) : Promise.resolve({ playbackBlob: null, duration: null, samples: null }),
     ]);
     if (runId !== sessionRunRef.current) return;

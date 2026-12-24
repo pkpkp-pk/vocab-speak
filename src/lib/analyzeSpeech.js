@@ -50,9 +50,8 @@ export function tokensOf(text) {
 
 // Disfluency counts for words that were present in an interim snapshot but
 // vanished from the finalized result. Kept for older callers that can supply
-// independently recovered fillers; Gemini verbatim mode usually includes
-// fillers directly. Only known disfluencies count, so ordinary recognition
-// revisions ("their" → "there") never inflate the number.
+// independently recovered fillers. Only known disfluencies count, so ordinary
+// recognition revisions ("their" → "there") never inflate the number.
 export function diffStrippedFillers(interimText, finalText) {
   const interimCounts = new Map();
   for (const w of tokensOf(interimText)) {

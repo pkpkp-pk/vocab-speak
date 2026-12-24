@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSpeechRecognition } from "./useSpeechRecognition.js";
 import {
   assertWhisperEnvironment,
-  transcribeWithGemini,
   transcribeWithGroq,
   transcribeWithWhisper,
   transcriptionProviders,
@@ -13,11 +12,6 @@ const AFTER_SESSION_STATUS = {
     preview: "Live captions via browser speech — Whisper refines after you finish.",
     record: "Recording on this device; Whisper transcribes after you finish.",
     finish: "Preparing local transcription…",
-  },
-  "gemini-transcribe": {
-    preview: "Live captions via browser speech — Gemini Transcribe 1 refines after you finish.",
-    record: "Recording for Gemini Transcribe 1; transcription runs after you finish.",
-    finish: "Sending audio to Gemini Transcribe 1…",
   },
   "groq-whisper": {
     preview: "Live captions via browser speech — Groq transcribes after you finish.",
@@ -195,7 +189,7 @@ export function useTranscription() {
     }
   }, []);
 
-  const stop = useCallback(async ({ geminiApiKey, groqApiKey, supabase = null } = {}) => {
+  const stop = useCallback(async ({ groqApiKey, supabase = null } = {}) => {
     const provider = providerRef.current;
     const audioOffsetSeconds = audioOffsetRef.current;
     if (provider === "browser") {
@@ -223,9 +217,7 @@ export function useTranscription() {
           ? transcribeWithWhisper(blob, (message) => {
             if (runId === generationRef.current) setStatus(message);
           })
-          : provider === "gemini-transcribe"
-            ? transcribeWithGemini(blob, geminiApiKey, requestController.signal, supabase)
-            : transcribeWithGroq(blob, groqApiKey, requestController.signal, supabase),
+          : transcribeWithGroq(blob, groqApiKey, requestController.signal, supabase),
         previewStopPromise,
       ]);
       if (runId !== generationRef.current) {

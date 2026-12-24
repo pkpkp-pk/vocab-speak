@@ -12,7 +12,6 @@ Web Audio analysis:
 - Browser Web Speech API produces live text when selected.
 - Whisper.cpp WASM runs locally after the session; its quantized English model
   is downloaded on first use and cached by the browser.
-- Gemini `gemini-transcribe-1` transcribes a bounded audio upload after finish.
 - Groq `whisper-large-v3` transcribes a bounded audio upload after finish.
 - Web Audio samples microphone levels and estimates pitch locally for analysis.
 
@@ -39,7 +38,7 @@ For accounts and coaching, copy `.env.example` to `.env.local` and configure:
 | `SUPABASE_PUBLISHABLE_KEY` | Server auth verification (optional alias) |
 | `SUPABASE_SECRET_KEY` | **Server-only** reservation/cache/refund RPC access |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Server-only** legacy alias for `SUPABASE_SECRET_KEY` |
-| `GEMINI_API_KEY` | **Server-only** default Gemini key for feedback and live transcription |
+| `GEMINI_API_KEY` | **Server-only** default Gemini key for feedback |
 | `GROQ_API_KEY` | **Server-only** default Groq key for transcription |
 | `GEMINI_MODEL` | Optional one or two comma-separated model IDs |
 
@@ -48,9 +47,9 @@ The app also accepts the older `VITE_SUPABASE_URL` and
 service-role/provider secret with `VITE_`. Never put it in the source
 repository. The build exposes only the public Supabase URL/key.
 
-The Vite development server includes middleware for `/api/evaluate-session`,
-`/api/live-transcription-token`, and `/api/transcribe-groq`, so `npm run dev`
-supports local scoring and all hosted transcription providers. `npm run preview`
+The Vite development server includes middleware for `/api/evaluate-session` and
+`/api/transcribe-groq`, so `npm run dev` supports local scoring and hosted
+transcription. `npm run preview`
 serves static output, not API functions. `vercel dev` is another option for
 deployment-like testing. Environment values are resolved before each request,
 not when the handler module is first imported.
@@ -85,8 +84,6 @@ executable by authenticated browser clients, preventing self-refund abuse.
   transcription remain available, with an explicit notice.
 - Whisper.cpp and Groq retain a temporary browser recording until finish;
   Whisper transcribes it locally, while Groq receives it after finish.
-- Gemini Live captions are incremental. Its API key is exchanged for a
-  short-lived, single-use token; raw microphone audio streams directly to Google.
 - Recognition errors/endings show an actionable retry message. Retry preserves
   finalized text and commits any remaining interim text before reconnecting.
 - Finalized recognition result indexes are deduplicated.
@@ -152,9 +149,9 @@ history separately after the transcript/metric insert succeeds. Errors remain
 visible; the user can retry evaluation using the same request ID.
 
 Signed-in coaching is limited to five requests per account per day. Guest
-coaching is limited to five per client-IP hash per day; default-key Gemini Live
-and Groq transcription have separate daily limits. The database stores only a
-keyed IP hash, not the raw address. This is cost control, not a global spending
+coaching is limited to five per client-IP hash per day; default-key Groq
+transcription has a separate daily limit. The database stores only a keyed IP
+hash, not the raw address. This is cost control, not a global spending
 guarantee. Configure provider billing alerts/limits and monitor abuse.
 
 ## Privacy and storage
@@ -163,8 +160,6 @@ guarantee. Configure provider billing alerts/limits and monitor abuse.
 - Browser speech recognition may send microphone audio to the browser vendor's
   recognition service. Availability and data handling depend on the browser.
 - Whisper.cpp processes the recording locally after downloading its model.
-- Gemini Live streams microphone audio to Google. The server uses a one-use,
-  short-lived token created with the app's Gemini key or a page-memory override.
 - Groq audio is sent through `/api/transcribe-groq`; the function uses the
   app's server key or a page-memory override and does not persist the audio.
 - Finishing requests Gemini text feedback for guests and signed-in users. Only
